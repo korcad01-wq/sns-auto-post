@@ -66,11 +66,22 @@ def pick_todays_post(calendar: dict, today: date):
         # v3: 주(d // 7) 단위로 순환 → 같은 자료는 자료 개수 × 1주 만에 한 번 (전자책: 같은 자료 재배포 금지)
         gcats = [c for c in categories if calendar["posts"][c].get("giveaway")]
         if gcats:
-            step = (d // 7) if schedule else (d // len(formats))
-            step += int(calendar.get("giveaway_offset", 0))  # 직전 v2.1 에서 이미 나간 자료를 바로 반복하지 않게 순서를 민다
-            gcat = gcats[step % len(gcats)]
-            items = calendar["posts"][gcat]["giveaway"]
-            item = items[(step // len(gcats)) % len(items)]
+            # 2026-11-27: 자료 배포가 주 2회(화·금)가 되면서 '주 번호'로 고르면 같은 주의 두 날이 같은 자료를 낸다.
+            # 그래서 '자료 배포 회차(slot)' 로 센다 = 주 번호 × 주당 배포 요일 수 + 그 주의 몇 번째 배포일인가.
+            if schedule:
+                gdays = [i for i, k in enumerate(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]) if schedule.get(k) == "giveaway"]
+                slot = (d // 7) * len(gdays) + gdays.index(today.weekday())
+            else:
+                slot = d // len(formats)
+            slot += int(calendar.get("giveaway_offset", 0))  # 직전에 나간 자료를 바로 반복하지 않게 순서를 민다
+            # 자료 순서: 모든 주제의 1번 자료 → 2번 자료 → … (같은 주제가 연달아 나오지 않고, 새 자료는 뒤에 붙는다)
+            flat = []
+            for i in range(max(len(calendar["posts"][c]["giveaway"]) for c in gcats)):
+                for c in gcats:
+                    items = calendar["posts"][c]["giveaway"]
+                    if i < len(items):
+                        flat.append((c, items[i]))
+            gcat, item = flat[slot % len(flat)]
             return {
                 "format": "giveaway", "category": gcat,
                 "image": item.get("image"),
